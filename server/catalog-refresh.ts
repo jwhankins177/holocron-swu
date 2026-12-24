@@ -4,7 +4,7 @@ import bundled from '../public/catalog.json' with {type:'json'};
 
 export const fallbackCatalog=bundled as Catalog;
 const API='https://api.swu-db.com';
-const NEWS='https://admin.starwarsunlimited.com/api/articles';
+const NEWS='https://back.starwarsunlimited.com/api/news';
 const idPattern=/^[A-Z0-9]+_[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
 const codePattern=/^[A-Z0-9]{2,12}$/;
 type Pointer={current:string;previous?:string};
@@ -67,14 +67,14 @@ export function catalogDifference(before:Catalog,after:Catalog,now:string):Catal
  return {at:now,added:added.slice(0,200),corrected:corrected.slice(0,200),addedCount:added.length,correctedCount:corrected.length,kind:'refresh'};
 }
 export function parseNews(payload:any,now=Date.now()):NewsItem[]{
- if(!Array.isArray(payload?.data)||!payload.data.length)throw Error('Official news feed is unavailable.');
+ if(!Array.isArray(payload?.docs)||!payload.docs.length)throw Error('Official news feed is unavailable.');
  const items:NewsItem[]=[];
- for(const row of payload.data){const a=row?.attributes;if(!a||typeof a.title!=='string'||typeof a.slug!=='string'||!/^[-a-z0-9]+$/.test(a.slug))continue;const date=a.publishOn||a.publishedAt;if(!Number.isFinite(Date.parse(date))||Date.parse(date)>now)continue;
-  items.push({title:a.title.slice(0,200),description:text(a.description).replace(/<[^>]*>/g,'').slice(0,200),url:`https://starwarsunlimited.com/articles/${a.slug}`,published:date,category:/format|suspens|rotat|rules|errata/i.test(a.title+' '+text(a.description))?'Rules & legality':'Game news'});
+ for(const a of payload.docs){if(!a||typeof a.title!=='string'||typeof a.slug!=='string'||!/^[-a-z0-9]+$/.test(a.slug))continue;const date=a.publishedAt;if(!Number.isFinite(Date.parse(date))||Date.parse(date)>now)continue;
+  items.push({title:a.title.slice(0,200),description:text(a.excerpt).replace(/<[^>]*>/g,'').slice(0,200),url:`https://www.starwarsunlimited.com/news/${a.slug}`,published:date,category:/format|suspens|rotat|rules|errata/i.test(a.title+' '+text(a.excerpt))?'Rules & legality':'Game news'});
  }
  if(!items.length)throw Error('No dated official news entries were available.');return items.slice(0,12);
 }
-async function news(){const params=new URLSearchParams({'locale':'en','pagination[pageSize]':'12','sort':'publishOn:desc','fields[0]':'title','fields[1]':'slug','fields[2]':'publishOn','fields[3]':'publishedAt','fields[4]':'description','filters[publishedAt][$lte]':new Date().toISOString()});return parseNews(await json(NEWS+'?'+params))}
+async function news(){const params=new URLSearchParams({depth:'0',limit:'12',sort:'-publishedAt','where[locale][equals]':'en','where[_status][equals]':'published','select[title]':'true','select[slug]':'true','select[excerpt]':'true','select[publishedAt]':'true','where[publishedAt][less_than_equal]':new Date().toISOString()});return parseNews(await json(NEWS+'?'+params))}
 export async function refreshCatalog(db:D1Database,action:'refresh'|'rollback'='refresh'):Promise<UpdateStatus>{
  const time=Date.now(),now=new Date(time).toISOString();
  await db.prepare("INSERT OR IGNORE INTO catalog_cache (key,payload,updated_at) VALUES ('lock','0',?)").bind(now).run();
